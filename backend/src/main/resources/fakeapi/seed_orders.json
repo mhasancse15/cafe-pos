@@ -1,0 +1,22 @@
+[
+  { "id": "O1", "serverTime": "2026-11-20T08:40:00+06:00", "coupon": null, "cardAmount": 0, "paysRestInCash": true,
+    "lines": [ { "selection": { "productId": "americano", "sizeId": "regular" }, "quantity": 1 },
+               { "selection": { "productId": "croissant" }, "quantity": 1 } ] },
+  { "id": "O2", "serverTime": "2026-11-20T15:10:00+06:00", "coupon": null, "cardAmount": null, "paysRestInCash": false,
+    "lines": [ { "selection": { "productId": "latte", "sizeId": "large", "options": { "oat": 1 } }, "quantity": 2 },
+               { "selection": { "productId": "brownie" }, "quantity": 3 } ] },
+  { "id": "O3", "serverTime": "2026-11-20T16:59:00+06:00", "coupon": "DEVS10", "cardAmount": 50000, "paysRestInCash": true,
+    "lines": [ { "selection": { "productId": "iced-tea", "sizeId": "large" }, "quantity": 3 },
+               { "selection": { "productId": "chicken-sandwich" }, "quantity": 2 } ] },
+  { "id": "O4", "serverTime": "2026-11-20T17:00:00+06:00", "coupon": null, "cardAmount": null, "paysRestInCash": false,
+    "lines": [ { "selection": { "productId": "americano", "sizeId": "large", "options": { "oat": 1, "extra-shot": 2, "hazelnut": 1 } }, "quantity": 1 },
+               { "selection": { "productId": "veg-wrap" }, "quantity": 2 },
+               { "selection": { "productId": "brownie" }, "quantity": 1 },
+               { "selection": { "productId": "croissant" }, "quantity": 2 } ] },
+  { "id": "O5", "serverTime": "2026-11-20T11:20:00+06:00", "coupon": "DEVS10", "cardAmount": 0, "paysRestInCash": true,
+    "lines": [ { "selection": { "productId": "latte", "sizeId": "regular", "options": { "almond": 1 } }, "quantity": 1 },
+               { "selection": { "productId": "veg-wrap" }, "quantity": 1 } ] },
+  { "id": "O6", "serverTime": "2026-11-20T15:45:00+06:00", "coupon": null, "cardAmount": 0, "paysRestInCash": true,
+    "lines": [ { "selection": { "productId": "croissant" }, "quantity": 6 },
+               { "selection": { "productId": "americano", "sizeId": "regular" }, "quantity": 2 } ] }
+]

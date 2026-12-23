@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "vatBasisPoints": 500,
+  "products": [
+    { "id": "americano", "name": "Americano", "category": "BEVERAGE", "basePrice": 18000,
+      "sizes": [ { "id": "regular", "name": "Regular", "priceDelta": 0 }, { "id": "large", "name": "Large", "priceDelta": 4000 } ],
+      "groupIds": ["milk", "shots", "syrup"] },
+    { "id": "latte", "name": "Latte", "category": "BEVERAGE", "basePrice": 22000,
+      "sizes": [ { "id": "regular", "name": "Regular", "priceDelta": 0 }, { "id": "large", "name": "Large", "priceDelta": 5000 } ],
+      "groupIds": ["milk", "shots", "syrup"] },
+    { "id": "iced-tea", "name": "Iced Tea", "category": "BEVERAGE", "basePrice": 12000,
+      "sizes": [ { "id": "regular", "name": "Regular", "priceDelta": 0 }, { "id": "large", "name": "Large", "priceDelta": 3000 } ],
+      "groupIds": ["syrup"] },
+    { "id": "chicken-sandwich", "name": "Chicken Sandwich", "category": "FOOD", "basePrice": 32000 },
+    { "id": "veg-wrap", "name": "Veg Wrap", "category": "FOOD", "basePrice": 26000 },
+    { "id": "croissant", "name": "Croissant", "category": "BAKERY", "basePrice": 15000 },
+    { "id": "brownie", "name": "Brownie", "category": "BAKERY", "basePrice": 12000 }
+  ],
+  "groups": [
+    { "id": "milk", "name": "Milk", "max": 1,
+      "options": [ { "id": "oat", "name": "Oat", "price": 6000 }, { "id": "almond", "name": "Almond", "price": 7000 } ] },
+    { "id": "shots", "name": "Shots", "max": 2,
+      "options": [ { "id": "extra-shot", "name": "Extra shot", "price": 5000 } ] },
+    { "id": "syrup", "name": "Syrup", "maxDistinct": 2, "maxPerOption": 1,
+      "options": [ { "id": "vanilla", "name": "Vanilla", "price": 3000 }, { "id": "caramel", "name": "Caramel", "price": 3000 }, { "id": "hazelnut", "name": "Hazelnut", "price": 3500 } ] }
+  ],
+  "requires": [ { "id": "R1", "option": "hazelnut", "anyOf": ["oat", "almond"] } ],
+  "excludes": [ { "id": "R2", "option": "almond", "with": ["caramel"] } ],
+  "promotions": [
+    { "type": "cheapestFree", "id": "P1", "name": "Bakery 3-for-2", "category": "BAKERY", "groupSize": 3 },
+    { "type": "timeWindowPercent", "id": "P2", "name": "Happy hour 10%", "category": "BEVERAGE", "basisPoints": 1000, "from": "15:00", "until": "17:00" },
+    { "type": "threshold", "id": "T1", "name": "80 off from 1,000", "minSubtotal": 100000, "amountOff": 8000 },
+    { "type": "coupon", "id": "C1", "name": "Coupon DEVS10", "code": "DEVS10", "basisPoints": 1000, "cap": 12000, "validBefore": "2026-12-01T00:00:00+06:00" }
+  ]
+}
