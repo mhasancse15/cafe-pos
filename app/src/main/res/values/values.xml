@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Cafe POS</string>
+    <style name="Theme.Pos" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
