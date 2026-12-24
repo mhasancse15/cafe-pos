@@ -27,6 +27,8 @@ Inside `:app`:
 - `sync`: `SyncEngine` holds the upload logic; `SyncWorker` only calls it.
 - `platform`: uptime clock, network state, small preference stores.
 - `ui`: MVVM. ViewModels expose `StateFlow`; screens show what is in Room.
+  `Theme.kt` and `Components.kt` hold the design system (white theme only). The tabs are Sell
+  (Menu / Cart), Orders, Summary and Test hooks.
 - `di/AppModule.kt`: all Hilt bindings.
 
 **Changing the catalog:** edit `backend/src/main/resources/fakeapi/catalog_v1.json`. No code change is
@@ -80,5 +82,3 @@ every push, and the engine is in a pure Kotlin module.
 ## Hours spent
 
 TODO: fill in the actual hours.
-
-Built with the help of Claude Code.
