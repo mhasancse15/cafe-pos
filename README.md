@@ -9,7 +9,9 @@ Read [DECISIONS.md](DECISIONS.md) for the design choices and [ANSWERS.md](ANSWER
 
 - JDK 17 or newer and Android SDK 36.
 - `./gradlew test` runs every test. The first run downloads the Robolectric Android jars.
-- `./gradlew :app:installDebug` installs the app. A ready APK is in [`apk/`](apk).
+- `./gradlew :app:installDebug` installs the app.
+- **[Download the debug APK](https://github.com/mhasancse15/cafe-pos/raw/main/apk/cafe-pos-debug.apk)**
+  (12 MB, Android 7.0 or newer).
 
 ## Architecture
 
