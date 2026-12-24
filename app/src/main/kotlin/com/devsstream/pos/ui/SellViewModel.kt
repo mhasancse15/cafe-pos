@@ -18,12 +18,10 @@ import com.devsstream.pos.domain.validate
 import com.devsstream.pos.platform.Connectivity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -48,13 +46,11 @@ class SellViewModel @Inject constructor(
     connectivity: Connectivity,
 ) : ViewModel() {
 
-    private val everySecond = flow { while (true) { emit(clock.now()); delay(1_000) } }
-
     val message = MutableStateFlow<String?>(null)
 
     /** Null until the first catalog has arrived. */
     val state: StateFlow<SellState?> =
-        combine(catalogs.catalog, carts.cart, everySecond, connectivity.online, ::toState)
+        combine(catalogs.catalog, carts.cart, clock.everySecond(), connectivity.online, ::toState)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private fun toState(catalog: Catalog?, cart: Cart, time: TrustedTime?, online: Boolean): SellState? {

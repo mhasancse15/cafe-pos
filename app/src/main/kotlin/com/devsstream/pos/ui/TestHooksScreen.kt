@@ -1,35 +1,22 @@
 package com.devsstream.pos.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.devsstream.pos.R
 import com.devsstream.pos.backend.FailureMode
 import com.devsstream.pos.backend.FakePosApi
 import com.devsstream.pos.data.CatalogRepository
@@ -100,38 +87,41 @@ fun TestHooksScreen(viewModel: TestHooksViewModel = hiltViewModel()) {
     val offline by viewModel.offline.collectAsStateWithLifecycle()
     var time by rememberSaveable { mutableStateOf("2026-11-20T15:30:00") }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Test hooks", style = MaterialTheme.typography.headlineSmall)
-        Text("Server clock: ${state.serverTime.formatShopTime()}")
-        Text("App's server time: ${state.appTime?.instant?.formatShopTime() ?: "unknown"}")
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(time, { time = it }, Modifier.weight(1f), label = { Text("Dhaka time") }, singleLine = true)
+    PageHeader("Test hooks", eyebrow = "Fake server")
+    SectionPage {
+        Section {
+            SectionHeader("Clock", "Server time")
+            Meta("Server clock: ${state.serverTime.formatShopTime()}")
+            Meta("App's server time: ${state.appTime?.instant?.formatShopTime() ?: "unknown"}")
             val parsed = try { LocalDateTime.parse(time) } catch (_: DateTimeParseException) { null }
-            Button(onClick = { parsed?.let { viewModel.setServerTime(it) } }, enabled = parsed != null) { Text("Set") }
+            FieldWithButton(
+                "Dhaka time", time, { time = it }, "Set", { parsed?.let { viewModel.setServerTime(it) } },
+                enabled = parsed != null,
+            )
         }
-        HorizontalDivider()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("No network", Modifier.weight(1f))
-            Switch(offline, viewModel::setOffline)
-        }
-        Text("API failures")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FailureMode.entries.forEach { mode ->
-                FilterChip(
-                    selected = mode == state.failureMode,
-                    onClick = { viewModel.setFailureMode(mode) },
-                    label = { Text(mode.name) },
-                )
+        Section {
+            SectionHeader("Network", "Failures")
+            ListRow(R.drawable.ic_wifi_off, Tone.WARNING, "No network", "The app acts as if it is offline") {
+                Switch(offline, viewModel::setOffline)
+            }
+            RowDivider()
+            Eyebrow("API failure mode")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FailureMode.entries.forEach { mode ->
+                    ChoiceCard(mode == state.failureMode, { viewModel.setFailureMode(mode) }, mode.name)
+                }
             }
         }
-        HorizontalDivider()
-        Text("Catalog version: ${state.catalogVersion ?: "-"}")
-        OutlinedButton(onClick = { viewModel.bumpCatalog() }, Modifier.fillMaxWidth()) { Text("Change to catalog version 2") }
-        HorizontalDivider()
-        Text("Orders on the server: ${state.serverOrders.size}")
-        state.serverOrders.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+        Section {
+            SectionHeader("Catalog", "Version ${state.catalogVersion ?: "-"}")
+            SecondaryButton("Change to catalog version 2", { viewModel.bumpCatalog() }, Modifier.fillMaxWidth())
+        }
+        Section(spacing = 4.dp) {
+            SectionHeader("Server", "${state.serverOrders.size} orders saved")
+            state.serverOrders.forEach { Meta(it) }
+        }
     }
 }

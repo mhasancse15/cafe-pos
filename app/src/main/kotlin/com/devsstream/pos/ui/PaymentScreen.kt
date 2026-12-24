@@ -1,22 +1,18 @@
 package com.devsstream.pos.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,18 +20,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.devsstream.pos.R
 import com.devsstream.pos.data.FullOrder
 import com.devsstream.pos.data.OrderRepository
 import com.devsstream.pos.data.OrderStatus
 import com.devsstream.pos.data.Outcome
 import com.devsstream.pos.data.PaymentEntity
 import com.devsstream.pos.data.PaymentState
+import com.devsstream.pos.data.PaymentType
 import com.devsstream.pos.data.PosDatabase
 import com.devsstream.pos.domain.POISHA_PER_BDT
 import com.devsstream.pos.domain.formatBdt
@@ -104,78 +103,120 @@ class PaymentViewModel @Inject constructor(
 }
 
 @Composable
-fun PaymentScreen(full: FullOrder, viewModel: PaymentViewModel) {
+fun PaymentScreen(full: FullOrder, viewModel: PaymentViewModel, onNewOrder: () -> Unit) {
     val message by viewModel.message.collectAsStateWithLifecycle()
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val open = full.order.status == OrderStatus.OPEN
-        Text(if (open) "Payment" else "Done", style = MaterialTheme.typography.headlineSmall)
-        full.order.receiptNo?.let { Text("Receipt $it") }
-        BreakdownView(full.breakdown())
-        HorizontalDivider()
-        full.payments.sortedBy { it.createdAt }.forEach { PaymentRow(it) }
+    val open = full.order.status == OrderStatus.OPEN
+    val unresolved = full.unresolvedCard
 
-        val unresolved = full.unresolvedCard
-        when {
-            !open -> {
-                full.payments.firstNotNullOfOrNull { it.change }
-                    ?.let { Text("Change ${it.formatBdt()}", style = MaterialTheme.typography.headlineMedium) }
-                Text(statusLabel(full.order.status))
-                Button(onClick = viewModel::done, Modifier.fillMaxWidth()) { Text("New order") }
-            }
-            unresolved?.state == PaymentState.CHARGING -> {
-                Text("Waiting for the card terminal...")
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-            unresolved != null -> UnknownCard(unresolved, viewModel)
-            else -> Tenders(full, viewModel)
+    Toolbar(
+        if (open) "Payment" else "Done",
+        onBack = if (open && unresolved == null && full.paid == 0L) ({ viewModel.cancel() }) else null,
+    )
+    SectionPage {
+        if (open) {
+            Hero("Left to pay", full.remaining.formatBdt(), "of ${full.order.payable.formatBdt()} BDT")
+        } else {
+            val change = full.payments.firstNotNullOfOrNull { it.change }
+            Hero(
+                if (change == null) "Paid" else "Change to give", (change ?: full.order.payable).formatBdt(),
+                "Receipt ${full.order.receiptNo.orEmpty()}",
+                actions = { HeroButton("New order", onNewOrder, Modifier.weight(1f)) },
+            )
         }
-        message?.let { ErrorText(it) }
+        if (open || message != null) {
+            Section {
+                when {
+                    !open -> Unit
+                    unresolved?.state == PaymentState.CHARGING -> {
+                        SectionHeader("Card", "Waiting for the card terminal")
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    unresolved != null -> UnknownCard(unresolved, viewModel)
+                    else -> Tenders(full, viewModel)
+                }
+                message?.let { Notice(it) }
+            }
+        }
+        if (full.payments.isNotEmpty()) {
+            Section(spacing = 16.dp) {
+                SectionHeader("Payments", "Received and tried")
+                full.payments.sortedBy { it.createdAt }.forEachIndexed { index, payment ->
+                    if (index > 0) RowDivider()
+                    PaymentRow(payment)
+                }
+            }
+        }
+        Section(spacing = 8.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SectionHeader("Order", "Price details") }
+                if (!open) StatusChip(statusLabel(full.order.status), statusTone(full.order.status))
+            }
+            BreakdownView(full.breakdown())
+        }
     }
 }
 
+/** The bar of a screen opened from a tab: centred title, back arrow on the left. */
 @Composable
-private fun PaymentRow(payment: PaymentEntity) {
-    val state = payment.state.name + (payment.declineReason?.let { " ($it)" } ?: "")
-    AmountRow("${payment.type} $state", payment.amount)
-    if (payment.tendered != null) AmountRow("  Tendered", payment.tendered)
+private fun Toolbar(title: String, onBack: (() -> Unit)?) = Box(
+    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).heightIn(min = 64.dp)
+        .padding(horizontal = 8.dp),
+    contentAlignment = Alignment.Center,
+) {
+    if (onBack != null) {
+        IconButton(onBack, Modifier.align(Alignment.CenterStart)) {
+            Icon(painterResource(R.drawable.ic_arrow_back), "Back to cart")
+        }
+    }
+    Text(title, style = MaterialTheme.typography.titleLarge)
+}
+
+@Composable
+fun PaymentRow(payment: PaymentEntity) {
+    val tone = when (payment.state) {
+        PaymentState.APPROVED -> Tone.SUCCESS
+        PaymentState.DECLINED -> Tone.ERROR
+        PaymentState.CHARGING, PaymentState.UNKNOWN -> Tone.WARNING
+    }
+    ListRow(
+        if (payment.type == PaymentType.CARD) R.drawable.ic_credit_card else R.drawable.ic_local_atm, tone,
+        payment.amount.formatBdt(),
+        listOfNotNull(
+            if (payment.type == PaymentType.CARD) "Card" else "Cash",
+            payment.tendered?.let { "tendered ${it.formatBdt()}" },
+            payment.declineReason,
+        ).joinToString(" · "),
+    ) { StatusChip(payment.state.name.lowercase().replaceFirstChar { it.uppercase() }, tone) }
 }
 
 @Composable
 private fun UnknownCard(payment: PaymentEntity, viewModel: PaymentViewModel) {
-    ErrorText("The card result is unknown. Do not charge again: look at the terminal slip.")
-    Text("Ref ${payment.ref}", style = MaterialTheme.typography.bodySmall)
-    Button(onClick = { viewModel.recheck(payment.ref) }, Modifier.fillMaxWidth()) { Text("Check again") }
+    SectionHeader("Card", "Result unknown")
+    Notice("The card result is unknown. Do not charge again: look at the terminal slip.")
+    Meta("Ref ${payment.ref}")
+    PrimaryButton("Check again", { viewModel.recheck(payment.ref) }, Modifier.fillMaxWidth())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { viewModel.resolve(payment.ref, true) }) { Text("Slip: approved") }
-        OutlinedButton(onClick = { viewModel.resolve(payment.ref, false) }) { Text("Slip: not charged") }
+        SecondaryButton("Slip: approved", { viewModel.resolve(payment.ref, true) }, Modifier.weight(1f))
+        SecondaryButton("Slip: not charged", { viewModel.resolve(payment.ref, false) }, Modifier.weight(1f))
     }
 }
 
 @Composable
 private fun Tenders(full: FullOrder, viewModel: PaymentViewModel) {
     val remaining = full.remaining
-    AmountRow("Left to pay", remaining, bold = true)
-
-    Text("Split payment: take the card part first, then cash for the rest.")
+    SectionHeader("Tender", "Take payment")
+    Meta("Split payment: take the card part first, then cash for the rest.")
     val whole = (remaining / POISHA_PER_BDT).toString()
     AmountEntry("Card amount", whole, "Charge card", key = remaining) { viewModel.chargeCard(it) }
     AmountEntry("Cash tendered", "", "Take cash", key = remaining) { viewModel.payCash(it) }
-
-    if (full.paid == 0L) TextButton(onClick = { viewModel.cancel() }) { Text("Back to cart") }
 }
 
 @Composable
 private fun AmountEntry(label: String, initial: String, action: String, key: Any, onSubmit: (Long) -> Unit) {
     var text by rememberSaveable(key) { mutableStateOf(initial) }
     val amount = parseBdt(text)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            text, { text = it }, Modifier.weight(1f), label = { Text(label) }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        )
-        Button(onClick = { amount?.let(onSubmit) }, enabled = amount != null) { Text(action) }
-    }
+    FieldWithButton(
+        label, text, { text = it }, action, { amount?.let(onSubmit) }, enabled = amount != null,
+        keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
 }

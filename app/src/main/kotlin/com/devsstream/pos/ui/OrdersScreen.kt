@@ -1,16 +1,13 @@
 package com.devsstream.pos.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,10 +19,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.devsstream.pos.R
 import com.devsstream.pos.backend.OrderEvents
 import com.devsstream.pos.data.FullOrder
 import com.devsstream.pos.data.OrderStatus
 import com.devsstream.pos.data.PosDatabase
+import com.devsstream.pos.domain.formatBdt
 import com.devsstream.pos.sync.SyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -70,32 +69,53 @@ fun OrdersScreen(viewModel: OrdersViewModel = hiltViewModel()) {
     val board by viewModel.board.collectAsStateWithLifecycle()
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
 
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        item { Text("Orders", Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.headlineSmall) }
-        if (board.isEmpty()) item { Text("No sales yet.") }
+    PageHeader("Orders", eyebrow = plural(board.size, "sale"))
+    LazyColumn(Modifier.fillMaxSize()) {
+        if (board.isEmpty()) item {
+            EmptyState(R.drawable.ic_receipt, "No sales yet", "Paid orders show up here with their upload status.")
+        }
         items(board, key = { it.full.order.clientOrderId }) { row ->
-            val order = row.full.order
-            val id = order.clientOrderId
-            Column(
-                Modifier.fillMaxWidth()
-                    .clickable { expanded = if (expanded == id) null else id }
-                    .padding(vertical = 8.dp),
-            ) {
-                AmountRow(order.receiptNo.orEmpty(), order.payable, bold = true)
-                Text(order.paidAt?.formatShopTime().orEmpty(), style = MaterialTheme.typography.bodySmall)
-                Text(listOfNotNull(statusLabel(row.status), row.serverOrderNo).joinToString("  "))
-                if (row.status != OrderStatus.SYNCED && order.syncAttempts > 0) {
-                    ErrorText("Attempts ${order.syncAttempts}: ${order.lastSyncError.orEmpty()}")
+            val id = row.full.order.clientOrderId
+            Column(Modifier.clickable { expanded = if (expanded == id) null else id }) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OrderRow(row)
+                    OrderDetails(row, expanded == id) { viewModel.retry(id) }
                 }
-                if (row.status == OrderStatus.FAILED) {
-                    Button(onClick = { viewModel.retry(id) }) { Text("Retry") }
-                }
-                if (expanded == id) {
-                    BreakdownView(row.full.breakdown())
-                    row.full.payments.forEach { AmountRow("${it.type} ${it.state}", it.amount) }
-                }
+                RowDivider()
             }
-            HorizontalDivider()
         }
     }
+}
+
+@Composable
+private fun OrderDetails(row: BoardRow, expanded: Boolean, onRetry: () -> Unit) {
+    val order = row.full.order
+    if (row.status != OrderStatus.SYNCED && order.syncAttempts > 0) {
+        ErrorText("Attempts ${order.syncAttempts}: ${order.lastSyncError.orEmpty()}")
+    }
+    if (row.status == OrderStatus.FAILED) SecondaryButton("Retry upload", onRetry, Modifier.fillMaxWidth())
+    if (expanded) {
+        RowDivider()
+        BreakdownView(row.full.breakdown())
+        row.full.payments.forEach {
+            RowDivider()
+            PaymentRow(it)
+        }
+    }
+}
+
+/** Receipt, time and amount, with the upload state as a chip. */
+@Composable
+fun OrderRow(row: BoardRow, modifier: Modifier = Modifier) {
+    val order = row.full.order
+    val tone = statusTone(row.status)
+    ListRow(
+        if (row.status == OrderStatus.FAILED) R.drawable.ic_warning else R.drawable.ic_receipt, tone,
+        "${order.payable.formatBdt()} BDT",
+        listOfNotNull(order.receiptNo, order.paidAt?.formatShort(), row.serverOrderNo).joinToString(" · "),
+        modifier,
+    ) { StatusChip(statusLabel(row.status), tone) }
 }
