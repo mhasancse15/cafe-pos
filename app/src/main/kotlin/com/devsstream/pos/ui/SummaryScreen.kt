@@ -1,14 +1,11 @@
 package com.devsstream.pos.ui
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,66 +20,70 @@ import com.devsstream.pos.data.DayTotals
 import com.devsstream.pos.data.PosDatabase
 import com.devsstream.pos.data.TopItem
 import com.devsstream.pos.domain.TrustedClock
-import com.devsstream.pos.domain.businessDay
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 
-data class SummaryState(val day: String, val days: List<String>, val totals: DayTotals, val top: TopItem?)
+data class DaySummary(val day: String, val totals: DayTotals, val top: TopItem?)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SummaryViewModel @Inject constructor(db: PosDatabase, clock: TrustedClock) : ViewModel() {
     private val dao = db.orders()
 
-    /** Null means "today", which moves on at midnight in Dhaka. */
-    private val picked = MutableStateFlow<String?>(null)
-    private val today = flow {
-        while (true) {
-            emit(clock.now()?.instant?.businessDay()?.toString())
-            delay(1_000)
-        }
+    /** Every business day with sales, and today, newest first. */
+    private val days = combine(dao.observeBusinessDays(), clock.businessDays()) { days, today ->
+        (days + listOfNotNull(today)).distinct().sortedDescending()
     }.distinctUntilChanged()
 
-    val state = combine(picked, today) { picked, today -> (picked ?: today) to today }
-        .flatMapLatest { (day, today) ->
-            if (day == null) return@flatMapLatest flowOf(null)
-            combine(dao.observeBusinessDays(), dao.observeTotals(day), dao.observeTopItem(day)) { days, totals, top ->
-                SummaryState(day, (days + listOfNotNull(today)).distinct().sortedDescending(), totals, top)
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val state = days.flatMapLatest { days ->
+        if (days.isEmpty()) flowOf(emptyList()) else combine(days.map(::observeDay)) { it.toList() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun pick(day: String) { picked.value = day }
+    private fun observeDay(day: String) =
+        combine(dao.observeTotals(day), dao.observeTopItem(day)) { totals, top -> DaySummary(day, totals, top) }
 }
+
+private val dayFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
+private val weekdayFormat = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)
 
 @Composable
 fun SummaryScreen(viewModel: SummaryViewModel = hiltViewModel()) {
-    val state = viewModel.state.collectAsStateWithLifecycle().value ?: return
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Sales summary", style = MaterialTheme.typography.headlineSmall)
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            state.days.forEach { day ->
-                FilterChip(selected = day == state.day, onClick = { viewModel.pick(day) }, label = { Text(day) })
-            }
+    val days by viewModel.state.collectAsStateWithLifecycle()
+
+    PageHeader("Sales summary")
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(days, key = { it.day }) {
+            RowDivider()
+            DaySection(it)
         }
-        AmountRow("Total payable (BDT)", state.totals.payable, bold = true)
-        AmountRow("Cash", state.totals.cash)
-        AmountRow("Card", state.totals.card)
-        Text("Orders: ${state.totals.orders}")
-        Text("Top item: " + (state.top?.let { "${it.name} (${it.units} units)" } ?: "-"))
-        Text("Not yet synced: ${state.totals.unsynced}")
     }
+}
+
+@Composable
+private fun DaySection(summary: DaySummary) = Section(spacing = 6.dp) {
+    val date = LocalDate.parse(summary.day)
+    val totals = summary.totals
+    SectionHeader(date.format(weekdayFormat), date.format(dayFormat))
+    AmountRow("Total payable (BDT)", totals.payable, bold = true)
+    AmountRow("Cash", totals.cash)
+    AmountRow("Card", totals.card)
+    TextRow("Orders", "${totals.orders}")
+    TextRow("Top item", summary.top?.let { "${it.name} (${plural(it.units, "unit")})" } ?: "-")
+    TextRow("Not yet synced", "${totals.unsynced}")
+}
+
+@Composable
+private fun TextRow(label: String, value: String) = Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+    Text(value, style = MaterialTheme.typography.bodyMedium)
 }
